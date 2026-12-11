@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { walkForward } from '../src/backtest.js';
+import { eloProb } from '../src/elo.js';
 import { syntheticMarket } from '../src/market.js';
 import { runLedger } from '../src/ledger.js';
 
@@ -40,15 +41,14 @@ test('negative control: changing a PAST result does change later predictions', (
   assert.notEqual(base[K].pLog, alt[K].pLog);
 });
 
-test('negative control: a fit-on-everything model would fail this test', () => {
-  // Train the weights on all outcomes (the classic leak) and show the early prediction now depends on the future.
+test('negative control: the same harness catches a deliberately leaky predictor', () => {
+  // Leaky: forecast every match from the FINAL ratings (trained on every result, including the future).
   const leaky = (ms) => {
-    const { preds } = walkForward(ms, params);
-    return preds[ms.length - 1].w[0]; // final weights, trained on every earlier result
+    const { ratings } = walkForward(ms, params);
+    return ms.map((m) => ({ pElo: eloProb(ratings.get(m.a) - ratings.get(m.b)) }));
   };
-  const a = leaky(sub);
-  const b = leaky(sub.map((m, i) => (i === 10 ? flip(m) : m)));
-  assert.notEqual(a, b);
+  const base = leaky(sub), alt = leaky(sub.map((m, i) => (i >= K ? flip(m) : m)));
+  assert.throws(() => sameUpTo(base, alt, K + 1));
 });
 
 test('synthetic market and paper ledger: earlier bets are unchanged by later results', () => {
@@ -58,7 +58,8 @@ test('synthetic market and paper ledger: earlier bets are unchanged by later res
     return runLedger(ms, wf.preds.map((p) => p.pElo), mk, { at: 'open' }).bets;
   };
   const a = run(sub), b = run(sub.map((m, i) => (i >= K ? flip(m) : m)));
-  const early = (bets) => bets.filter((x) => x.i < K);
+  // the bet decision at match K is made before its result, so only won/pnl/bank may differ there
+  const early = (bets) => bets.filter((x) => x.i <= K).map((x) => (x.i < K ? x : { i: x.i, side: x.side, p: x.p, odds: x.odds, edge: x.edge, stake: x.stake, clv: x.clv }));
   assert.ok(early(a).length > 5);
   assert.deepEqual(early(a), early(b));
 });

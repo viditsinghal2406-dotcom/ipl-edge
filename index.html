@@ -53,7 +53,7 @@
 
 <section aria-labelledby="h-cal">
   <h2 id="h-cal">Does 60% mean 60%?</h2>
-  <p class="lede">A <dfn>calibration plot</dfn> groups forecasts into bins ("these were all about 55%") and checks how often the team really won. Honest forecasts sit on the diagonal. Bars show about two standard errors, so a dot inside its bar is within noise. IPL results are close to coin flips, so most dots will cluster near the middle.</p>
+  <p class="lede">A <dfn>calibration plot</dfn> groups forecasts into bins ("these were all about 55%") and checks how often the team really won. Honest forecasts sit on the diagonal. Bars show two standard errors of luck around each dot, so if a bar crosses the diagonal the miss is within noise. IPL results are close to coin flips, so most dots will cluster near the middle.</p>
   <div class="switch" role="group" aria-label="Model to plot" id="calsw"></div>
   <div class="chartwrap"><svg id="calib" role="img" aria-label="Calibration plot"></svg></div>
   <p class="small" id="calnote"></p>
@@ -72,7 +72,7 @@
 
 <section aria-labelledby="h-ledger">
   <h2 id="h-ledger">The paper ledger: would I have beaten the close?</h2>
-  <p class="lede">The <dfn>closing line</dfn> is the last price before the match, and the sharpest one there is. <dfn>Closing-line value</dfn> (CLV) asks whether the price I took was better than that, once the margin is removed: <code>odds taken x closing fair probability - 1</code>. Positive CLV over many bets is the usual sign of a real edge, and it needs far fewer bets than profit does. Stakes are fractional <dfn>Kelly</dfn>: a fixed slice of the Kelly-optimal bet, which sizes by edge.</p>
+  <p class="lede">The <dfn>closing line</dfn> is the last price before the match, and the sharpest one there is. <dfn>Closing-line value</dfn> (CLV) asks whether the price I took was better than that, once the margin is removed: <code>odds taken x closing fair probability - 1</code>. Positive CLV over many bets is the usual sign of a real edge, and it needs far fewer bets than profit does. Stakes are fractional <dfn>Kelly</dfn>: a fixed slice of the Kelly-optimal bet, which sizes by edge. I wrote a whole toy about why that slice matters: <a href="https://viditsinghal2406-dotcom.github.io/kelly-arena/">Kelly Arena</a>.</p>
   <p class="banner" id="mkbanner"></p>
   <div class="poke">
     <div class="switch" role="group" aria-label="Bet rule" id="rulesw"></div>

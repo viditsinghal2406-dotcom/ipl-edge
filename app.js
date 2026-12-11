@@ -190,11 +190,10 @@ function renderCal() {
   g += `<line class="axis" x1="${x(lo)}" y1="${y(lo)}" x2="${x(hi)}" y2="${y(hi)}" stroke-dasharray="5 4"/><text class="lbl" x="${W / 2}" y="${H - 4}" text-anchor="middle">what the forecast said</text><text class="lbl" transform="translate(12 ${H / 2}) rotate(-90)" text-anchor="middle">how often that team won</text>`;
   let inside = 0;
   const dots = bins.map((b) => {
-    const ok = Math.abs(b.freq - b.pred) <= 2 * b.se; if (ok) inside++;
-    const c = Math.min(0.9, Math.max(0.1, b.freq)), lo2 = Math.max(lo, b.freq - 2 * se(b)), hi2 = Math.min(hi, b.freq + 2 * se(b));
+    const ok = Math.abs(b.freq - b.pred) <= 2 * b.se; /* bar is the +-2 SE band the forecast implies, drawn around the observed rate */ if (ok) inside++;
+    const c = Math.min(0.9, Math.max(0.1, b.freq)), lo2 = Math.max(lo, b.freq - 2 * b.se), hi2 = Math.min(hi, b.freq + 2 * b.se);
     return `<line stroke="#1b1a17" stroke-width="1.5" x1="${x(b.pred)}" x2="${x(b.pred)}" y1="${y(lo2)}" y2="${y(hi2)}"/><circle cx="${x(b.pred)}" cy="${y(c)}" r="${4 + Math.sqrt(b.n) / 2.2}" fill="${ok ? '#2f6b4f' : '#a9261e'}" fill-opacity=".8" stroke="#1b1a17"><title>${b.n} matches; forecast ${pct(b.pred)}; won ${pct(b.freq)}</title></circle>`;
   }).join('');
-  function se(b) { return Math.sqrt((b.freq * (1 - b.freq)) / b.n); }
   $('calib').setAttribute('viewBox', `0 0 ${W} ${H}`);
   $('calib').innerHTML = g + dots;
   $('calnote').textContent = `${label}, ${ps.length} matches from ${EVAL_FROM}. ${inside} of ${bins.length} dots are within two standard errors of the diagonal (green); red ones are not. Dot size is the number of matches. With bins this thin, the odd red dot is expected by chance.`;
