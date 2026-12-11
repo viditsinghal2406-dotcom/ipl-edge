@@ -1,0 +1,10 @@
+{
+  "name": "ipl-edge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "test:py": "python -I -m unittest discover -s pipeline",
+    "tune": "node scripts/tune.js"
+  }
+}

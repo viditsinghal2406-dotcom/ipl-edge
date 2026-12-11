@@ -1,0 +1,9 @@
+{
+ "k": 10,
+ "home": 30,
+ "carry": 0.8,
+ "logLoss": 0.6846149829166092,
+ "tunedOnSeasons": "2008-2016",
+ "evalFromSeason": 2017,
+ "matchesUsed": 574
+}

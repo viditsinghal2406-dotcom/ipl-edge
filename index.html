@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The IPL Edge: paper bets, honest scorekeeping</title>
+<meta name="description" content="Elo and logistic models for IPL cricket, margin removal, a walk-forward backtest and a paper-money ledger. Educational. No real-money betting.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2316201c'/%3E%3Ccircle cx='8' cy='8' r='4' fill='%23f2b632'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="disclaimer" role="note">
+  <strong>Paper bets only.</strong> This is an educational project about forecasting and probability. No real money, no betting sites, no tips. Nothing here is advice.
+</div>
+
+<header class="masthead">
+  <p class="dateline"><span>Vol. 1</span><span id="issue">Every match since 2008</span><span>Price: nothing, which is what it is worth as a betting guide</span></p>
+  <h1>The IPL Edge</h1>
+  <p class="deck">I tried to beat the cricket market with a rating system. Here is the box score, including the parts where I could not check my work.</p>
+</header>
+
+<main>
+
+<section class="notice" id="odds-status" aria-labelledby="h-odds">
+  <h2 id="h-odds">The odds problem</h2>
+  <p><b>No real bookmaker odds are used anywhere on this page.</b> I looked for a historical IPL odds source I could use legitimately and found none with clear terms. The ones I found are paid (The Odds API historical data, commercial vendors), and I could not confirm that their terms allow republishing in a public repo, so I did not use them. A dataset on OpenReward claims odds but names no source and states no licence. Scraped odds are out. Details are in the README.</p>
+  <p>So the models are judged on <b>outcomes only</b>, which is honest. Wherever you see a <span class="tag synth">SYNTHETIC</span> label, the "market" is a procedure I invented to test the machinery (margin removal, closing-line value, the paper bankroll). It says nothing about whether anyone could beat a real bookmaker. If you have odds you are allowed to use, load them in <a href="#upload">the upload box</a>; it never leaves your browser.</p>
+</section>
+
+<section aria-labelledby="h-box">
+  <h2 id="h-box">Box score</h2>
+  <p class="lede">Each model predicts every match using only earlier matches, then learns the result. That is a <dfn>walk-forward backtest</dfn>: no peeking. Lower is better on both measures. <dfn>Brier score</dfn> is the average squared miss between forecast and outcome (a coin flip scores 0.25). <dfn>Log loss</dfn> punishes confident wrong answers harder (a coin flip scores 0.693).</p>
+  <div id="board" class="board" aria-live="polite"></div>
+  <p class="small" id="board-note"></p>
+  <div class="poke">
+    <p class="pokehead">Poke the Elo model. Moving these is <em>tuning on the answer sheet</em> for 2017 onward, so the board will flatter you if you chase it.</p>
+    <label>K (how far one result moves a rating): <output id="o-k"></output><input id="k" type="range" min="2" max="60" step="1"></label>
+    <label>Home edge in rating points: <output id="o-home"></output><input id="home" type="range" min="0" max="80" step="1"></label>
+    <label>Share of rating kept each new season: <output id="o-carry"></output><input id="carry" type="range" min="0.3" max="1" step="0.05"></label>
+    <button id="reset" type="button">Back to the values tuned on 2008-2016</button>
+  </div>
+</section>
+
+<section aria-labelledby="h-rate">
+  <h2 id="h-rate">Ratings timeline</h2>
+  <p class="lede">An <dfn>Elo rating</dfn> starts everyone at 1500, moves up after a win and down after a loss, and moves more for upsets. Franchises that renamed themselves (Delhi Daredevils to Delhi Capitals, say) keep one line. Tap a team to show or hide it. Move over the chart to read the values.</p>
+  <div id="chips" class="chips"></div>
+  <div class="chartwrap"><svg id="timeline" role="img" aria-label="Elo rating of each selected team across seasons"></svg></div>
+  <p class="small" id="readout" aria-live="polite">&nbsp;</p>
+</section>
+
+<section aria-labelledby="h-cal">
+  <h2 id="h-cal">Does 60% mean 60%?</h2>
+  <p class="lede">A <dfn>calibration plot</dfn> groups forecasts into bins ("these were all about 55%") and checks how often the team really won. Honest forecasts sit on the diagonal. Bars show about two standard errors, so a dot inside its bar is within noise. IPL results are close to coin flips, so most dots will cluster near the middle.</p>
+  <div class="switch" role="group" aria-label="Model to plot" id="calsw"></div>
+  <div class="chartwrap"><svg id="calib" role="img" aria-label="Calibration plot"></svg></div>
+  <p class="small" id="calnote"></p>
+</section>
+
+<section aria-labelledby="h-margin">
+  <h2 id="h-margin">Taking the bookmaker's cut out</h2>
+  <p class="lede">Odds of 1.90 and 1.90 imply 52.6% each, which sums to 105.3%. The extra 5.3% is the <dfn>margin</dfn> (the overround). To read a price as a probability you have to remove it. The <b>proportional</b> method shrinks everything equally. <b>Shin's method</b> assumes some money comes from insiders and puts more of the margin on the long shot. Slide the odds and watch where they disagree.</p>
+  <div class="poke">
+    <label>Odds on team A: <output id="o-oa"></output><input id="oa" type="range" min="1.05" max="6" step="0.01" value="1.60"></label>
+    <label>Odds on team B: <output id="o-ob"></output><input id="ob" type="range" min="1.05" max="6" step="0.01" value="2.40"></label>
+  </div>
+  <div id="margintable" class="board small-board"></div>
+  <p class="small">Check: the Shin code reproduces a published three-way example (odds 2.10 / 3.50 / 3.40 give z = 0.028062 and 45.581 / 26.795 / 27.623 %; source in the README) and is tested to invert my forward model exactly. With only two outcomes the two methods differ by under a point for realistic prices. That is itself a finding.</p>
+</section>
+
+<section aria-labelledby="h-ledger">
+  <h2 id="h-ledger">The paper ledger: would I have beaten the close?</h2>
+  <p class="lede">The <dfn>closing line</dfn> is the last price before the match, and the sharpest one there is. <dfn>Closing-line value</dfn> (CLV) asks whether the price I took was better than that, once the margin is removed: <code>odds taken x closing fair probability - 1</code>. Positive CLV over many bets is the usual sign of a real edge, and it needs far fewer bets than profit does. Stakes are fractional <dfn>Kelly</dfn>: a fixed slice of the Kelly-optimal bet, which sizes by edge.</p>
+  <p class="banner" id="mkbanner"></p>
+  <div class="poke">
+    <div class="switch" role="group" aria-label="Bet rule" id="rulesw"></div>
+    <label>Kelly fraction: <output id="o-frac"></output><input id="frac" type="range" min="0.05" max="1" step="0.05" value="0.25"></label>
+    <label>Minimum edge to bet: <output id="o-edge"></output><input id="minedge" type="range" min="0" max="0.1" step="0.005" value="0.02"></label>
+    <label>Margin removal for CLV: <select id="method"><option value="shin">Shin</option><option value="proportional">Proportional</option></select></label>
+  </div>
+  <div id="ledgerboard" class="board"></div>
+  <div class="chartwrap"><svg id="bank" role="img" aria-label="Paper bankroll over time"></svg></div>
+  <p class="small" id="ledgernote"></p>
+  <details><summary>Bet-by-bet ledger (last 40)</summary>
+    <div class="tablewrap"><table id="bets"></table></div>
+  </details>
+</section>
+
+<section id="upload" aria-labelledby="h-up">
+  <h2 id="h-up">Bring your own odds</h2>
+  <p class="lede">If you hold odds you are permitted to use, drop in a CSV. It is read in your browser and goes nowhere. Columns: <code>date,team_a,team_b,close_a,close_b</code> and optionally <code>open_a,open_b</code>. Dates are YYYY-MM-DD, odds are decimal, old team names are fine. Everything above then runs on your file instead of the synthetic market, for the matches your file covers.</p>
+  <input type="file" id="csv" accept=".csv,text/csv">
+  <button id="sample" type="button">Load a tiny made-up demo file</button>
+  <p class="small" id="upnote"></p>
+</section>
+
+<section aria-labelledby="h-how">
+  <h2 id="h-how">How the synthetic market is built</h2>
+  <ol class="small">
+    <li>Opening fair probability: a frozen Elo (K 20, no home edge, no season regression), run walk-forward, with its logit shrunk by half so it is not overconfident.</li>
+    <li>Closing fair probability: the opening one, nudged slightly toward the toss winner, plus seeded random noise.</li>
+    <li>Quoted odds: a 2% Shin insider share applied to those fair probabilities, so there is a known margin of about 3%.</li>
+  </ol>
+  <p class="small">It is a toy. Because I built the opening line from a similar Elo, an Elo bettor "beating" it proves nothing, and because I know the true fair prices I can show the margin-removal maths works, which is the only thing it is good for.</p>
+</section>
+
+</main>
+
+<footer>
+  <p>Match results: <a href="https://cricsheet.org/">Cricsheet</a>, under the Open Data Commons Attribution License. Code and method: <a href="https://github.com/viditsinghal2406-dotcom/ipl-edge">the repository</a>. Fonts: Old Standard TT and Barlow Condensed (SIL Open Font License).</p>
+  <p>Paper bets only. Educational. No real-money betting is encouraged or linked.</p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
