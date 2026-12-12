@@ -18,7 +18,7 @@
 <header class="masthead">
   <p class="dateline"><span>Vol. 1</span><span id="issue">Every match since 2008</span><span>Price: nothing, which is what it is worth as a betting guide</span></p>
   <h1>The IPL Edge</h1>
-  <p class="deck">I tried to beat the cricket market with a rating system. Here is the box score, including the parts where I could not check my work.</p>
+  <p class="deck">I tried to forecast IPL matches with a rating system, and built a pretend market to exercise the betting machinery. Here is the box score, including the parts where I could not check my work.</p>
 </header>
 
 <main>
@@ -31,8 +31,9 @@
 
 <section aria-labelledby="h-box">
   <h2 id="h-box">Box score</h2>
-  <p class="lede">Each model predicts every match using only earlier matches, then learns the result. That is a <dfn>walk-forward backtest</dfn>: no peeking. Lower is better on both measures. <dfn>Brier score</dfn> is the average squared miss between forecast and outcome (a coin flip scores 0.25). <dfn>Log loss</dfn> punishes confident wrong answers harder (a coin flip scores 0.693).</p>
+  <p class="lede">Each model predicts every match using only earlier matches, then learns the result. That is a <dfn>walk-forward backtest</dfn>: no peeking. Lower is better on both; log loss is my headline. <dfn>Brier score</dfn> is the average squared miss between forecast and outcome (a coin flip scores 0.25). <dfn>Log loss</dfn> punishes confident wrong answers harder (a coin flip scores 0.693).</p>
   <div id="board" class="board" aria-live="polite"></div>
+  <div id="paired" class="board small-board"></div>
   <p class="small" id="board-note"></p>
   <div class="poke">
     <p class="pokehead">Poke the Elo model. Moving these is <em>tuning on the answer sheet</em> for 2017 onward, so the board will flatter you if you chase it.</p>
@@ -101,7 +102,7 @@
   <ol class="small">
     <li>Opening fair probability: a frozen Elo (K 20, no home edge, no season regression), run walk-forward, with its logit shrunk by half so it is not overconfident.</li>
     <li>Closing fair probability: the opening one, nudged slightly toward the toss winner, plus seeded random noise.</li>
-    <li>Quoted odds: a 2% Shin insider share applied to those fair probabilities, so there is a known margin of about 3%.</li>
+    <li>Quoted odds: a 2% Shin insider share applied to those fair probabilities, so there is a known margin of about 2%.</li>
   </ol>
   <p class="small">It is a toy. Because I built the opening line from a similar Elo, an Elo bettor "beating" it proves nothing, and because I know the true fair prices I can show the margin-removal maths works, which is the only thing it is good for.</p>
 </section>

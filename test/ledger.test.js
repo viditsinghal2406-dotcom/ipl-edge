@@ -62,3 +62,22 @@ test('user odds csv: matches by date and team set, handles flipped order and old
   assert.deepEqual(r.market[0].close, [2.1, 1.8]); // flipped to match a/b order
   assert.throws(() => parseOddsCsv('date,team_a\n', matches), /missing column/);
 });
+
+test('duplicate csv rows for one match are counted once (first wins)', () => {
+  const matches = [{ date: '2013-04-03', a: 'X', b: 'Y' }];
+  const csv = 'date,team_a,team_b,close_a,close_b\n2013-04-03,X,Y,1.8,2.1\n2013-04-03,Y,X,3.0,1.4\n';
+  const r = parseOddsCsv(csv, matches);
+  assert.equal(r.matched, 1);
+  assert.equal(r.bad, 1);
+  assert.deepEqual(r.market[0].close, [1.8, 2.1]);
+});
+
+test('stake-weighted ROI standard error: matches a hand calculation; NaN below two bets', () => {
+  const mk = { open: [2.0, 2.0], close: [2.0, 2.0] };
+  const ms = [{ a: 'X', b: 'Y', winner: 'X' }, { a: 'X', b: 'Y', winner: 'Y' }, { a: 'X', b: 'Y', winner: 'X' }];
+  const r = runLedger(ms, [0.6, 0.6, 0.6], [mk, mk, mk], { fraction: 1, cap: 0.05, minEdge: 0.0 });
+  const b = r.bets, roi = r.summary.roi, staked = b.reduce((a, x) => a + x.stake, 0);
+  const se = Math.sqrt((3 / 2) * b.reduce((a, x) => a + (x.pnl - roi * x.stake) ** 2, 0)) / staked;
+  assert.ok(Math.abs(r.summary.seRoi - se) < 1e-12);
+  assert.ok(Number.isNaN(runLedger(ms.slice(0, 1), [0.6], [mk]).summary.seRoi));
+});

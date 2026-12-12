@@ -37,6 +37,11 @@ HOME_CITIES = {
     "Kochi Tuskers Kerala": {"Kochi"},
 }
 
+# Seasons played in bubbles or abroad where no side had a real home crowd: 2020 (UAE), 2021 (six Indian
+# cities, all teams travelling), 2022 (Mumbai and Pune only). 2009 (South Africa) and the start of 2014 (UAE)
+# are neutral by city already. These seasons get home = None whatever the city says.
+NEUTRAL_SEASONS = {2020, 2021, 2022}
+
 VENUE_FIXES = {
     "Feroz Shah Kotla": "Arun Jaitley Stadium",
     "Punjab Cricket Association Stadium": "Punjab Cricket Association IS Bindra Stadium",
@@ -54,8 +59,8 @@ def venue_key(venue):
     return VENUE_FIXES.get(base, base)
 
 
-def home_team(a, b, city):
-    if not city:
+def home_team(a, b, city, season=None):
+    if not city or season in NEUTRAL_SEASONS:
         return None
     homes = [t for t in (a, b) if city in HOME_CITIES.get(t, ())]
     return homes[0] if len(homes) == 1 else None
@@ -86,7 +91,7 @@ def parse_match(path):
         "tossWinner": toss_winner,
         "tossDecision": toss.get("decision"),
         "winner": winner,
-        "home": home_team(a, b, info.get("city")),
+        "home": home_team(a, b, info.get("city"), int(date[:4])),
     }
 
 

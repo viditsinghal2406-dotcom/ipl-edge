@@ -39,6 +39,11 @@ class BuildTest(unittest.TestCase):
         self.assertIsNone(b.home_team("Mumbai Indians", "Chennai Super Kings", "Dubai"))
         self.assertIsNone(b.home_team("Mumbai Indians", "Chennai Super Kings", None))
 
+    def test_bubble_seasons_have_no_home(self):
+        self.assertEqual(b.home_team("Mumbai Indians", "Chennai Super Kings", "Mumbai", 2019), "Mumbai Indians")
+        for season in (2020, 2021, 2022):
+            self.assertIsNone(b.home_team("Mumbai Indians", "Chennai Super Kings", "Mumbai", season))
+
 
 if __name__ == "__main__":
     unittest.main()

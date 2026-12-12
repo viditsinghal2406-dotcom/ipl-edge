@@ -29,7 +29,8 @@ async function main() {
   refresh();
 }
 
-const market = () => S.user ? S.user.market.map((m, i) => (m ? m : null)) : S.synth.map((m, i) => (S.data.matches[i].season >= EVAL_FROM ? m : null));
+// both markets are only used from EVAL_FROM on, so no bet or score touches the 2008-2016 tuning window
+const market = () => (S.user ? S.user.market : S.synth).map((m, i) => (S.data.matches[i].season >= EVAL_FROM ? m : null));
 
 function refresh() {
   S.wf = walkForward(S.data.matches, S.p);
@@ -55,7 +56,7 @@ function bindControls() {
     show(); el.addEventListener('input', () => { show(); id === 'oa' || id === 'ob' ? renderMargin() : renderLedger(); });
   }
   $('method').addEventListener('change', renderLedger);
-  makeSwitch($('calsw'), [['pLog', 'Logistic'], ['pElo', 'Elo'], ['mkt', 'Market closing line']], () => S.calModel, (v) => { S.calModel = v; renderCal(); });
+  makeSwitch($('calsw'), [['pLog', 'Logistic'], ['pElo', 'Elo'], ['mkt', 'Market closing line (synthetic)']], () => S.calModel, (v) => { S.calModel = v; renderCal(); });
   makeSwitch($('rulesw'), [['elo', 'Elo model, bet at the opening price'], ['log', 'Logistic model, bet at the closing price']], () => S.rule, (v) => { S.rule = v; renderLedger(); });
   $('csv').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) loadCsv(await f.text()); });
   $('sample').addEventListener('click', () => {
@@ -79,8 +80,10 @@ function loadCsv(text, demo = false) {
   try {
     const r = parseOddsCsv(text, S.data.matches, S.data.aliases);
     if (!r.matched) throw new Error('no rows matched a real match by date and teams');
+    const early = r.market.filter((m, i) => m && S.data.matches[i].season < EVAL_FROM).length;
     S.user = { market: r.market, demo, hasOpen: r.market.some((m) => m && m.hasOpen) };
-    $('upnote').textContent = `${r.matched} rows matched, ${r.bad} skipped.` + (demo ? ' These are MADE-UP demo prices, not real odds.' : ' Treated as yours: I cannot verify them.');
+    if (!r.market.some((m, i) => m && S.data.matches[i].season >= EVAL_FROM)) throw new Error(`no rows fall in ${EVAL_FROM} or later`);
+    $('upnote').textContent = `${r.matched} rows matched, ${r.bad} skipped (unmatched, bad odds or duplicates), ${early} ignored because they fall before ${EVAL_FROM}, the window my parameters were tuned on.` + (demo ? ' These are MADE-UP demo prices, not real odds.' : ' Treated as yours: I cannot verify them.');
   } catch (e) { S.user = null; $('upnote').textContent = 'Could not read that file: ' + e.message; }
   refresh();
 }
@@ -98,8 +101,9 @@ function evalRows() {
   if (idx.length) {
     if (S.user) {
       const fair = (o) => shin(o).p[0];
-      if (S.user.hasOpen) rows.push(mkRow('Your odds, opening (Shin)', (x) => fair(x.open)));
-      rows.push(mkRow('Your odds, closing (Shin)', (x) => fair(x.close)));
+      const who = S.user.demo ? 'Made-up demo odds' : 'Your odds';
+      if (S.user.hasOpen) rows.push(mkRow(`${who}, opening (Shin)`, (x) => fair(x.open)));
+      rows.push(mkRow(`${who}, closing (Shin)`, (x) => fair(x.close)));
     } else {
       rows.push(mkRow('Opening line', (x) => x.fairOpen[0], true), mkRow('Closing line', (x) => x.fairClose[0], true));
     }
@@ -107,18 +111,30 @@ function evalRows() {
   return rows;
 }
 
+// per-match scores, so differences between two forecasters can be paired match by match
+const lossOf = (p, y) => { const q = Math.min(1 - 1e-12, Math.max(1e-12, p)); return -Math.log(y ? q : 1 - q); };
+const sqOf = (p, y) => (p - y) ** 2;
+function paired(A, B) { // A minus B, negative = A is better
+  const d = (f) => A.ps.map((p, i) => f(p, A.ys[i]) - f(B.ps[i], B.ys[i]));
+  const one = (f) => { const x = d(f), n = x.length, m = x.reduce((u, v) => u + v, 0) / n; return { mean: m, se: n > 1 ? sd(x) / Math.sqrt(n) : NaN }; };
+  return { ll: one(lossOf), br: one(sqOf) };
+}
+
 function renderBoard() {
-  const rows = evalRows();
-  const modelRows = rows.filter((r) => r.model), bestLL = Math.min(...modelRows.map((r) => logLoss(r.ps, r.ys)));
-  $('board').innerHTML = `<table><thead><tr><th>Forecaster</th><th>Matches</th><th>Brier</th><th>&plusmn;SE</th><th>Log loss</th></tr></thead><tbody>${rows.map((r) => {
-    const sq = r.ps.map((p, i) => (p - r.ys[i]) ** 2), ll = logLoss(r.ps, r.ys);
-    const tag = r.synth ? ' <span class="tag synth">SYNTHETIC</span>' : r.user ? ' <span class="tag">YOURS</span>' : '';
-    return `<tr class="${r.model && ll === bestLL ? 'best' : ''}"><td>${r.name}${tag}</td><td>${r.ps.length}</td><td>${f3(brier(r.ps, r.ys))}</td><td>${f3(sd(sq) / Math.sqrt(sq.length))}</td><td>${f3(ll)}</td></tr>`;
+  const rows = evalRows(), [flip, elo, lgt] = rows;
+  const bestLL = Math.min(...rows.filter((r) => r.model).map((r) => logLoss(r.ps, r.ys)));
+  $('board').innerHTML = `<table><thead><tr><th>Forecaster</th><th>Matches</th><th>Log loss</th><th>Brier</th><th>&plusmn;SE of Brier (this row alone)</th></tr></thead><tbody>${rows.map((r) => {
+    const sq = r.ps.map((p, i) => sqOf(p, r.ys[i])), ll = logLoss(r.ps, r.ys);
+    const tag = r.synth ? ' <span class="tag synth">SYNTHETIC</span>' : r.user ? (S.user.demo ? ' <span class="tag synth">DEMO / MADE-UP</span>' : ' <span class="tag">YOURS</span>') : '';
+    return `<tr class="${r.model && ll === bestLL ? 'best' : ''}"><td>${r.name}${tag}</td><td>${r.ps.length}</td><td>${f3(ll)}</td><td>${f3(brier(r.ps, r.ys))}</td><td>${f3(sd(sq) / Math.sqrt(sq.length))}</td></tr>`;
   }).join('')}</tbody></table>`;
-  const e = rows[0].ps.length;
-  const flip = logLoss(rows[0].ps, rows[0].ys), bestModel = Math.min(...modelRows.map((r) => logLoss(r.ps, r.ys)));
-  const verdict = bestModel >= flip ? 'Verdict: neither model beats a coin flip out of sample. IPL matches are close to 50/50 and my ratings mostly add noise. ' : 'Verdict: the best model edges the coin flip; compare the gap to the standard error. ';
-  $('board-note').textContent = verdict + `Scored on the ${e} matches from ${EVAL_FROM} on. Elo's K, home edge and season carry-over were tuned on 2008-2016 only, so ${EVAL_FROM} onward is untouched by the tuning. The logistic model re-fits before every match on earlier matches only. The "±SE" is how much a Brier score wobbles by luck alone over this many matches: differences smaller than about two of these are not evidence of anything.` + (S.p.k !== S.tuned.k || S.p.home !== S.tuned.home || S.p.carry !== S.tuned.carry ? ' You have moved the sliders, so these numbers are now partly tuned on the test window.' : '');
+  const cmp = [['Elo vs coin flip', elo, flip], ['Logistic vs coin flip', lgt, flip], ['Logistic vs Elo', lgt, elo]].map(([name, A, B]) => ({ name, ...paired(A, B) }));
+  const cell = (o) => `${o.mean >= 0 ? '+' : '-'}${Math.abs(o.mean).toFixed(4)} &plusmn;${Number.isFinite(o.se) ? o.se.toFixed(4) : 'n/a'}`;
+  $('paired').innerHTML = `<table><thead><tr><th>Paired difference (negative = better)</th><th>Log loss</th><th>Brier</th></tr></thead><tbody>${cmp.map((c) => `<tr><td>${c.name}</td><td class="${c.ll.mean > 0 ? 'neg' : ''}">${cell(c.ll)}</td><td class="${c.br.mean > 0 ? 'neg' : ''}">${cell(c.br)}</td></tr>`).join('')}</tbody></table>`;
+  const e = flip.ps.length, best = cmp.slice(0, 2).reduce((u, v) => (v.ll.mean < u.ll.mean ? v : u));
+  const clear = Number.isFinite(best.ll.se) && best.ll.mean < -2 * best.ll.se;
+  const verdict = clear ? `Verdict: ${best.name.split(' ')[0]} beats a coin flip on log loss by more than two paired standard errors. ` : 'Verdict: no model is shown to beat a coin flip. IPL matches are close to 50/50, and the log-loss gap is not outside two paired standard errors. ';
+  $('board-note').textContent = verdict + `Headline metric: log loss (the proper score the tuning used); Brier is shown too. Scored on the ${e} matches from ${EVAL_FROM} on. Elo's K, home edge and season carry-over were tuned on 2008-2016 only, so ${EVAL_FROM} onward is untouched by that tuning. The logistic model re-fits before every match on earlier matches only. The right-hand SE column describes one row alone and is not the error on a gap. The paired table is: it takes each match's score difference, then its standard error, so a gap smaller than about two of those is not evidence of anything.` + (S.p.k !== S.tuned.k || S.p.home !== S.tuned.home || S.p.carry !== S.tuned.carry ? ' You have moved the sliders, so these numbers are now partly tuned on the test window.' : '');
 }
 
 /* ---------- ratings timeline ---------- */
@@ -181,8 +197,9 @@ function renderCal() {
   if (S.calModel === 'mkt') {
     const idx = e.idx.filter((i) => mk[i]);
     ps = idx.map((i) => (S.user ? shin(mk[i].close).p[0] : mk[i].fairClose[0])); ys = idx.map((i) => S.wf.preds[i].y);
-    label = S.user ? 'your closing odds, Shin' : 'SYNTHETIC closing line';
+    label = S.user ? (S.user.demo ? 'MADE-UP demo closing odds, Shin' : 'your closing odds, Shin') : 'SYNTHETIC closing line';
   } else { ps = e.ps(S.calModel); ys = e.ys; label = S.calModel === 'pLog' ? 'logistic model' : 'Elo model'; }
+  $('calsw').querySelector('[data-v=mkt]').textContent = S.user ? (S.user.demo ? 'Closing line (made-up demo)' : 'Your closing odds') : 'Market closing line (synthetic)';
   const bins = calibration(ps, ys, 10), W = 520, H = 440, L = 46, B = 40, T = 12, R = 14, lo = 0.1, hi = 0.9;
   const x = (p) => L + ((p - lo) / (hi - lo)) * (W - L - R), y = (p) => T + (1 - (p - lo) / (hi - lo)) * (H - T - B);
   let g = '';
@@ -219,8 +236,7 @@ function renderLedger() {
   const at = isElo ? 'open' : 'close';
   const r = runLedger(m, probs, mk, { at, method: $('method').value, fraction: Number($('frac').value), minEdge: Number($('minedge').value) });
   const s = r.summary, n = s.n;
-  const rets = r.bets.map((b) => b.pnl / b.stake), clvs = r.bets.map((b) => b.clv);
-  const seRoi = n > 1 ? sd(rets) / Math.sqrt(n) : NaN, seClv = n > 1 ? sd(clvs) / Math.sqrt(n) : NaN;
+  const seRoi = s.seRoi, seClv = s.seClv;
   const tile = (v, l, neg) => `<div class="tile"><b class="${neg ? 'neg' : ''}">${v}</b><span>${l}</span></div>`;
   const noClv = !isElo ? ' (n/a)' : '';
   $('ledgerboard').innerHTML = `<div class="tiles">${tile(n, 'paper bets')}${tile(Math.round(s.bank), 'bankroll from 1000', s.bank < 1000)}${tile(n ? pct(s.roi) : '-', 'return on staked' + (n > 1 ? ' &plusmn;' + pct(seRoi, 0) : ''), s.roi < 0)}${isElo ? tile(n ? pct(s.meanClv, 2) : '-', 'mean CLV' + (n > 1 ? ' &plusmn;' + pct(seClv, 2) : ''), s.meanClv < 0) : tile('n/a', 'CLV: bet is placed at the close')}${isElo ? tile(n ? pct(s.shareBeatClose, 0) : '-', 'beat the close') : ''}</div>`;
@@ -229,14 +245,14 @@ function renderLedger() {
   const W = Math.max(320, Math.round($('bank').parentElement.clientWidth)), H = W < 600 ? 220 : 260, L = 46, R = 12, T = 10, B = 24, pts = r.curve;
   const svg = $('bank');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  if (pts.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No bets clear the minimum edge. Lower it.</text>`; renderTable(r, m); return; }
+  if (pts.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No bets clear the minimum edge. Lower it.</text>`; renderTable(r, m, isElo); return; }
   const vals = pts.map((p) => p.bank), lo = Math.min(1000, ...vals) * 0.97, hi = Math.max(1000, ...vals) * 1.03;
   const x = (k) => L + (k / (pts.length - 1)) * (W - L - R), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   let g = '';
   for (let k = 0; k <= 4; k++) { const v = lo + ((hi - lo) * k) / 4; g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="lbl" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}</text>`; }
   g += `<line class="axis" x1="${L}" x2="${W - R}" y1="${y(1000)}" y2="${y(1000)}" stroke-dasharray="4 4"/><text class="lbl" x="${W / 2}" y="${H - 6}" text-anchor="middle">bet number (paper money, start 1000)</text>`;
   svg.innerHTML = g + `<polyline class="draw" fill="none" stroke="${s.bank >= 1000 ? '#2f6b4f' : '#a9261e'}" stroke-width="2" points="${pts.map((p, k) => `${x(k).toFixed(1)},${y(p.bank).toFixed(1)}`).join(' ')}"/>`;
-  renderTable(r, m);
+  renderTable(r, m, isElo);
 }
 
 function ledgerNote(isElo, user, covered, n, s, seRoi, seClv) {
@@ -246,14 +262,14 @@ function ledgerNote(isElo, user, covered, n, s, seRoi, seClv) {
   if (isElo) {
     out.push(`Mean CLV is ${pct(s.meanClv, 2)} (±${pct(seClv, 2)}): ${s.meanClv < 0 ? 'negative, which is mostly the margin I pay by betting at a marked-up price and being judged against the margin-free close' : 'positive, but check the error bar'}.` + (user && !S.user.hasOpen ? ' Your file has no opening odds, so open equals close and this CLV only measures the margin.' : ''));
   } else out.push('This model sees the toss, so it bets at the closing price, after the toss. There is no CLV to claim: the only test is profit, and profit over a few hundred bets is mostly noise.');
-  out.push(`Return on staked is ${pct(s.roi)} with a standard error of about ${pct(seRoi, 0)} over ${n} bets: ${Math.abs(s.roi) < 2 * seRoi ? 'that is indistinguishable from zero.' : 'outside two standard errors, though remember the market is synthetic.'}`);
+  out.push((n < 2 ? `Only ${n} bet: too few to say anything.` : `Return on staked is ${pct(s.roi)} with a standard error of about ${pct(seRoi, 0)} over ${n} bets: ${Math.abs(s.roi) < 2 * seRoi ? 'that is indistinguishable from zero.' : 'outside two standard errors, though remember the market is synthetic.'}`));
   return out.join(' ');
 }
 
-function renderTable(r, m) {
+function renderTable(r, m, isElo) {
   const rows = r.bets.slice(-40).reverse().map((b) => {
     const g = m[b.i], pick = b.side === 0 ? g.a : g.b;
-    return `<tr><td>${g.date}</td><td>${SHORT[g.a]} v ${SHORT[g.b]}</td><td>${SHORT[pick]}</td><td>${b.odds.toFixed(2)}</td><td>${pct(b.p, 0)}</td><td>${pct(b.edge, 1)}</td><td>${b.stake.toFixed(1)}</td><td class="${b.won ? 'win' : 'loss'}">${b.won ? '+' : ''}${b.pnl.toFixed(1)}</td><td>${pct(b.clv, 1)}</td></tr>`;
+    return `<tr><td>${g.date}</td><td>${SHORT[g.a]} v ${SHORT[g.b]}</td><td>${SHORT[pick]}</td><td>${b.odds.toFixed(2)}</td><td>${pct(b.p, 0)}</td><td>${pct(b.edge, 1)}</td><td>${b.stake.toFixed(1)}</td><td class="${b.won ? 'win' : 'loss'}">${b.won ? '+' : ''}${b.pnl.toFixed(1)}</td><td>${isElo ? pct(b.clv, 1) : 'n/a'}</td></tr>`;
   }).join('');
   $('bets').innerHTML = `<thead><tr><th>Date</th><th>Match</th><th>Pick</th><th>Odds</th><th>My prob.</th><th>Edge</th><th>Stake</th><th>P/L</th><th>CLV</th></tr></thead><tbody>${rows}</tbody>`;
 }

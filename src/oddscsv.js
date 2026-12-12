@@ -20,7 +20,8 @@ export function parseOddsCsv(text, matches, aliases = {}) {
     const num = (n) => (col(n) < 0 ? NaN : Number(f[col(n)]));
     const close = [num('close_a'), num('close_b')];
     const open = col('open_a') < 0 ? close : [num('open_a'), num('open_b')];
-    if (i === undefined || ![...close, ...open].every((x) => x > 1)) { bad++; continue; }
+    // unmatched, bad odds, or a second row for a match already loaded (first row wins, so nothing is double counted)
+    if (i === undefined || market[i] || ![...close, ...open].every((x) => x > 1)) { bad++; continue; }
     const flip = matches[i].a !== a; // csv lists the teams in the other order
     const sw = (p) => (flip ? [p[1], p[0]] : p);
     market[i] = { i, source: 'user', hasOpen: col('open_a') >= 0, open: sw(open), close: sw(close) };

@@ -32,12 +32,18 @@ export function runLedger(matches, probs, market, opts = {}) {
   }
   const staked = bets.reduce((s, b) => s + b.stake, 0);
   const n = bets.length;
+  // ROI is stake-weighted (sum pnl / sum staked), so its standard error is the ratio-estimator one:
+  // residual_i = pnl_i - roi * stake_i
+  const roi = staked ? (bank - o.bank0) / staked : 0;
+  const seRoi = n > 1 && staked ? Math.sqrt((n / (n - 1)) * bets.reduce((a, b) => a + (b.pnl - roi * b.stake) ** 2, 0)) / staked : NaN;
+  const meanClv = n ? bets.reduce((a, b) => a + b.clv, 0) / n : 0;
+  const seClv = n > 1 ? Math.sqrt(bets.reduce((a, b) => a + (b.clv - meanClv) ** 2, 0) / (n - 1) / n) : NaN;
   return {
     bets, curve,
     summary: {
       n, bank, staked,
-      roi: staked ? (bank - o.bank0) / staked : 0,
-      meanClv: n ? bets.reduce((s, b) => s + b.clv, 0) / n : 0,
+      roi, seRoi, seClv,
+      meanClv,
       shareBeatClose: n ? bets.filter((b) => b.clv > 0).length / n : 0,
       winRate: n ? bets.filter((b) => b.won).length / n : 0,
     },
