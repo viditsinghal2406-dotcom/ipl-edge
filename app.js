@@ -147,7 +147,7 @@ function teamSeries() {
 }
 
 function renderTimeline() {
-  const series = teamSeries(), m = S.data.matches, W = Math.max(320, Math.round($('timeline').parentElement.clientWidth)), H = W < 600 ? 320 : 380, L = 40, R = 40, T = 12, B = 28;
+  const series = teamSeries(), m = S.data.matches, W = Math.max(320, Math.round($('timeline').parentElement.clientWidth)), H = Math.min(W < 600 ? 320 : 380, Math.max(220, Math.round(innerHeight * 0.85))), L = 40, R = 40, T = 12, B = 28;
   const chips = $('chips'); chips.innerHTML = '';
   [...series.keys()].sort((a, b) => series.get(b).length - series.get(a).length).forEach((t) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = SHORT[t] || t; b.title = t;
@@ -206,7 +206,10 @@ function renderCal() {
     label = S.user ? (S.user.demo ? 'MADE-UP demo closing odds, Shin' : 'your closing odds, Shin') : 'SYNTHETIC closing line';
   } else { ps = e.ps(S.calModel); ys = e.ys; label = S.calModel === 'pLog' ? 'logistic model' : 'Elo model'; }
   $('calsw').querySelector('[data-v=mkt]').textContent = S.user ? (S.user.demo ? 'Closing line (made-up demo)' : 'Your closing odds') : 'Market closing line (synthetic)';
-  const bins = calibration(ps, ys, 10), W = 520, H = 440, L = 46, B = 40, T = 12, R = 14, lo = 0.1, hi = 0.9;
+  // as large as the column and the screen height allow; drawn 1:1 when small so labels stay readable
+  const fit = Math.min($('calib').parentElement.clientWidth, Math.max(240, (innerHeight * 0.85 * 520) / 440));
+  $('calib').style.cssText = `max-width:${Math.floor(fit)}px;margin:0 auto`;
+  const bins = calibration(ps, ys, 10), W = Math.round(Math.max(300, Math.min(520, fit))), H = Math.round((W * 440) / 520), L = 46, B = 40, T = 12, R = 14, lo = 0.1, hi = 0.9;
   const x = (p) => L + ((p - lo) / (hi - lo)) * (W - L - R), y = (p) => T + (1 - (p - lo) / (hi - lo)) * (H - T - B);
   let g = '';
   for (let v = 0.1; v <= 0.9001; v += 0.1) g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><line class="grid" y1="${T}" y2="${H - B}" x1="${x(v)}" x2="${x(v)}"/><text class="lbl" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text><text class="lbl" x="${x(v)}" y="${H - B + 16}" text-anchor="middle">${Math.round(v * 100)}%</text>`;
@@ -280,6 +283,6 @@ function renderTable(r, m, isElo) {
   $('bets').innerHTML = `<thead><tr><th>Date</th><th>Match</th><th>Pick</th><th>Odds</th><th>My prob.</th><th>Edge</th><th>Stake</th><th>P/L</th><th>CLV</th></tr></thead><tbody>${rows}</tbody>`;
 }
 
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => S.wf && (renderTimeline(), renderLedger()), 150); });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => S.wf && (renderTimeline(), renderCal(), renderLedger()), 150); });
 
 main().catch((e) => { document.body.insertAdjacentHTML('afterbegin', `<p style="padding:20px">Could not load data: ${e.message}</p>`); });
