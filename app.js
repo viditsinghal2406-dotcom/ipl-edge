@@ -147,7 +147,7 @@ function teamSeries() {
 }
 
 function renderTimeline() {
-  const series = teamSeries(), m = S.data.matches, W = Math.max(320, Math.round($('timeline').parentElement.clientWidth)), H = W < 600 ? 320 : 380, L = 40, R = 14, T = 12, B = 28;
+  const series = teamSeries(), m = S.data.matches, W = Math.max(320, Math.round($('timeline').parentElement.clientWidth)), H = W < 600 ? 320 : 380, L = 40, R = 40, T = 12, B = 28;
   const chips = $('chips'); chips.innerHTML = '';
   [...series.keys()].sort((a, b) => series.get(b).length - series.get(a).length).forEach((t) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = SHORT[t] || t; b.title = t;
@@ -169,9 +169,15 @@ function renderTimeline() {
   let lines = '';
   for (const t of S.teams) {
     const pts = series.get(t); if (!pts) continue;
-    lines += `<polyline class="draw" fill="none" stroke="${COLORS[t]}" stroke-width="2" stroke-linejoin="round" points="${pts.map(([i, r]) => `${x(i).toFixed(1)},${y(r).toFixed(1)}`).join(' ')}"/>`;
+    // One line per unbroken run of seasons, so a ban or a late entry isn't drawn as a straight line.
+    const runs = [];
+    pts.forEach((pt, k) => {
+      if (!k || m[pt[0]].season - m[pts[k - 1][0]].season > 1) runs.push([]);
+      runs.at(-1).push(pt);
+    });
+    for (const run of runs) lines += `<polyline class="draw" pathLength="1" fill="none" stroke="${COLORS[t]}" stroke-width="2" stroke-linejoin="round" points="${run.map(([i, r]) => `${x(i).toFixed(1)},${y(r).toFixed(1)}`).join(' ')}"/>`;
     const [li, lr] = pts.at(-1);
-    lines += `<text x="${Math.min(x(li) + 3, W - 28)}" y="${y(lr) - 4}" fill="${COLORS[t]}" style="fill:${COLORS[t]};font-weight:700">${SHORT[t]}</text>`;
+    lines += `<text x="${x(li) + 4}" y="${y(lr) - 4}" fill="${COLORS[t]}" style="fill:${COLORS[t]};font-weight:700">${SHORT[t]}</text>`;
   }
   const svg = $('timeline');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
